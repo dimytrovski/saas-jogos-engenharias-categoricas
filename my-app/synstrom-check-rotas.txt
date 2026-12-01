@@ -1,0 +1,23 @@
+=== SYNSTROM // CHECK DE ROTAS E SAUDE ===
+Data: 2026-11-23 13:34:45
+Base URL: http://localhost:3000
+
+Porta 3000: LISTENING (PID 22524)
+
+--- TESTE GET ---
+/ -> HTTP 200 (20765 bytes)
+/implantacao -> HTTP 200 (14879 bytes)
+/receita -> HTTP 200 (15298 bytes)
+/lives -> HTTP 200 (17386 bytes)
+/watch -> HTTP 200 (11232 bytes)
+/concurso-artistas -> HTTP 200 (9871 bytes)
+/deque-engenharias -> HTTP 200 (40323 bytes)
+/dashboard -> HTTP 200 (9091 bytes)
+/api/health -> HTTP 200 (102 bytes)
+/api/licenses -> HTTP 400 (O servidor remoto retornou um erro: (400) Solicitação Incorreta.)
+/api/scale/subscriptions -> HTTP 405 (O servidor remoto retornou um erro: (405) Método Não Permitido.)
+/api/scale/live-passes -> HTTP 400 (O servidor remoto retornou um erro: (400) Solicitação Incorreta.)
+/api/contest-awards -> HTTP 200 (50 bytes)
+
+--- TESTE ROTA PRIVADA /api/private-forecast (SEM CHAVE DEVE BLOQUEAR) ---
+/api/private-forecast (sem chave) -> HTTP 403
