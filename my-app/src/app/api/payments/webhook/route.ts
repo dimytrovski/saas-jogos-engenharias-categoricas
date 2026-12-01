@@ -4,7 +4,52 @@ import { MercadoPagoConfig, Payment } from "mercadopago";
 const accessToken = process.env.MERCADO_PAGO_ACCESS_TOKEN;
 const mpClient = accessToken ? new MercadoPagoConfig({ accessToken }) : null;
 
-async function updateFirestorePayment(payload: {
+function toFirestoreFields(data: Record<string, unknown>) {
+  const fields: Record<string, unknown> = {};
+
+  for (const [key, value] of Object.entries(data)) {
+    if (value === null || value === undefined) {
+      fields[key] = { nullValue: null };
+    } else if (typeof value === "boolean") {
+      fields[key] = { booleanValue: value };
+    } else if (typeof value === "number") {
+      fields[key] = Number.isInteger(value)
+        ? { integerValue: String(value) }
+        : { doubleValue: value };
+    } else {
+      fields[key] = { stringValue: String(value) };
+    }
+  }
+
+  return fields;
+}
+
+async function patchFirestoreDocument(
+  projectId: string,
+  collection: string,
+  docId: string,
+  data: Record<string, unknown>
+) {
+  const encodedId = encodeURIComponent(docId);
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    projectId
+  )}/databases/(default)/documents/${encodeURIComponent(collection)}/${encodedId}`;
+
+  const res = await fetch(url, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      fields: toFirestoreFields(data),
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Firestore REST error (${res.status}): ${errText}`);
+  }
+}
+
+async function syncPaymentToFirestore(payload: {
   paymentId: string;
   status: string;
   externalReference?: string | null;
@@ -13,66 +58,34 @@ async function updateFirestorePayment(payload: {
 }) {
   const projectId =
     process.env.FIREBASE_PROJECT_ID ||
-    process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+    process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ||
+    "clube-elite-fc";
 
-  if (!projectId) {
-    console.warn("[Webhook] FIREBASE_PROJECT_ID não configurado; estado não gravado no Firestore.");
-    return;
-  }
-
-  const docId = payload.externalReference || payload.paymentId;
   const nowIso = new Date().toISOString();
+  const paymentDocId = String(payload.paymentId);
 
-  // Tenta usar firebase-admin se disponível no ambiente
-  try {
-    const adminMod = await import("firebase-admin/app");
-    const firestoreMod = await import("firebase-admin/firestore");
+  await patchFirestoreDocument(projectId, "payments", paymentDocId, {
+    paymentId: paymentDocId,
+    status: payload.status,
+    externalReference: payload.externalReference ?? null,
+    amount: payload.amount ?? null,
+    payerEmail: payload.payerEmail ?? null,
+    updatedAt: nowIso,
+    ...(payload.status === "approved" ? { paidAt: nowIso } : {}),
+  });
 
-    if (!adminMod.getApps().length) {
-      if (process.env.FIREBASE_SERVICE_ACCOUNT_KEY) {
-        const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_KEY);
-        adminMod.initializeApp({
-          credential: adminMod.cert(serviceAccount),
-          projectId,
-        });
-      } else {
-        adminMod.initializeApp({ projectId });
+  if (payload.status === "approved" && payload.externalReference) {
+    await patchFirestoreDocument(
+      projectId,
+      "billing_invoices",
+      String(payload.externalReference),
+      {
+        status: "paid",
+        paymentId: paymentDocId,
+        paidAt: nowIso,
+        updatedAt: nowIso,
       }
-    }
-
-    const db = firestoreMod.getFirestore();
-    await db
-      .collection("payments")
-      .doc(String(docId))
-      .set(
-        {
-          paymentId: String(payload.paymentId),
-          status: payload.status,
-          externalReference: payload.externalReference ?? null,
-          amount: payload.amount ?? null,
-          payerEmail: payload.payerEmail ?? null,
-          updatedAt: nowIso,
-          ...(payload.status === "approved" ? { paidAt: nowIso } : {}),
-        },
-        { merge: true }
-      );
-
-    if (payload.status === "approved" && payload.externalReference) {
-      await db
-        .collection("billing_invoices")
-        .doc(String(payload.externalReference))
-        .set(
-          {
-            status: "paid",
-            paymentId: String(payload.paymentId),
-            paidAt: nowIso,
-            updatedAt: nowIso,
-          },
-          { merge: true }
-        );
-    }
-  } catch (err) {
-    console.error("[Webhook] Falha ao atualizar Firestore via firebase-admin:", err);
+    );
   }
 }
 
@@ -105,14 +118,7 @@ export async function POST(req: NextRequest) {
     const amount = paymentInfo.transaction_amount ?? null;
     const payerEmail = paymentInfo.payer?.email ?? null;
 
-    console.log("[Webhook Mercado Pago]", {
-      paymentId: String(paymentId),
-      status,
-      externalReference,
-      amount,
-    });
-
-    await updateFirestorePayment({
+    await syncPaymentToFirestore({
       paymentId: String(paymentId),
       status,
       externalReference,
@@ -125,12 +131,16 @@ export async function POST(req: NextRequest) {
         received: true,
         paymentId: String(paymentId),
         status,
+        synced: true,
       },
       { status: 200 }
     );
   } catch (error) {
     console.error("[Webhook Mercado Pago Error]", error);
-    return NextResponse.json({ error: "Erro ao processar webhook" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Erro ao processar webhook" },
+      { status: 500 }
+    );
   }
 }
 
