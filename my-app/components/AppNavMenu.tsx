@@ -10,7 +10,7 @@ interface NavOption {
   hint: string;
 }
 
-const FIVE_OPTIONS: NavOption[] = [
+const NAV_OPTIONS: NavOption[] = [
   {
     label: "Receita & Conversao ao Vivo",
     href: "/receita",
@@ -35,6 +35,11 @@ const FIVE_OPTIONS: NavOption[] = [
     label: "Cofre de Auditoria & Seguranca",
     href: "/auditoria",
     hint: "Trilha de eventos, ativacoes e prontidao de ambiente"
+  },
+  {
+    label: "Modelos de IA",
+    href: "/configuracoes",
+    hint: "Consultar e selecionar modelos disponíveis no Google AI Studio"
   }
 ];
 
@@ -83,7 +88,7 @@ export default function AppNavMenu() {
         </div>
 
         <nav aria-label="Navegacao principal" className="hidden xl:flex items-center gap-1">
-          {FIVE_OPTIONS.map((opt) => {
+          {NAV_OPTIONS.map((opt) => {
             const active = pathname === opt.href;
             return (
               <Link
@@ -124,7 +129,7 @@ export default function AppNavMenu() {
       {mobileOpen && (
         <div className="border-t border-zinc-200 bg-white px-4 py-3 xl:hidden dark:border-zinc-800 dark:bg-zinc-950">
           <div className="flex flex-col gap-1.5">
-            {FIVE_OPTIONS.map((opt) => {
+            {NAV_OPTIONS.map((opt) => {
               const active = pathname === opt.href;
               return (
                 <Link

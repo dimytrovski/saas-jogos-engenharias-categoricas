@@ -1,7 +1,10 @@
 ﻿import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 
-const SECRET = process.env.STREAM_SIGNING_SECRET || "dev-secret-change-in-production";
+const SECRET = process.env.STREAM_SIGNING_SECRET;
+if (!SECRET || Buffer.byteLength(SECRET, "utf8") < 32) {
+  throw new Error("STREAM_SIGNING_SECRET must be configured with at least 32 bytes.");
+}
 const HLS_BASE_URL = process.env.NEXT_PUBLIC_HLS_BASE_URL || "https://localhost/hls";
 
 function signPayload(payloadB64: string): string {

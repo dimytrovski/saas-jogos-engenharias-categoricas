@@ -4,7 +4,10 @@ import { enforceResourceCreation } from "@/lib/scale-enforcement";
 import { validateLivePassAccess } from "@/lib/live-pass-guard";
 
 const HLS_BASE_URL = process.env.HLS_BASE_URL || "http://localhost:8080/hls";
-const STREAM_TOKEN_SECRET = process.env.STREAM_TOKEN_SECRET || "dev_stream_token_secret";
+const STREAM_TOKEN_SECRET = process.env.STREAM_TOKEN_SECRET;
+if (!STREAM_TOKEN_SECRET || Buffer.byteLength(STREAM_TOKEN_SECRET, "utf8") < 32) {
+  throw new Error("STREAM_TOKEN_SECRET must be configured with at least 32 bytes.");
+}
 
 export async function POST(req: NextRequest) {
   try {

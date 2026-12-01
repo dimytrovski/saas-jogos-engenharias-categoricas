@@ -325,7 +325,7 @@ export default function SaaSRootPortal() {
       data-active-route={activeNode.href}
       data-active-code={activeNode.code}
       data-active-section={activeNode.section}
-      className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#040811] px-4 py-10 text-slate-100"
+      className="relative flex min-h-screen flex-col items-center justify-center overflow-x-hidden bg-[#040811] px-4 py-10 text-slate-100"
       style={{
         backgroundImage: `radial-gradient(circle at 50% 18%, ${activeNode.glow} 0%, rgba(15, 36, 68, 0.42) 38%, rgba(4, 8, 17, 1) 76%)`
       }}
@@ -364,7 +364,65 @@ export default function SaaSRootPortal() {
           </div>
         </header>
 
-        <nav aria-label="root-navigation" className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+        <section aria-labelledby="root-heading" className="mt-7">
+          <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.24em] text-cyan-300">
+            Plataforma para empreendedores e criadores de SaaS
+          </p>
+          <h1 id="root-heading" className="mt-3 max-w-3xl text-3xl font-semibold tracking-tight text-white sm:text-4xl">
+            Construa e opere seu SaaS sem perder o foco no produto.
+          </h1>
+          <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-300 sm:text-base">
+            Organize o acesso dos usuários, estruture jornadas de receita e reúna
+            suas experiências digitais em um único portal.
+          </p>
+
+          <div className="mt-5 flex flex-wrap gap-3">
+            <a
+              href="/cadastro"
+              className="inline-flex h-10 items-center rounded-xl bg-teal-400 px-4 text-sm font-semibold text-slate-950 transition hover:bg-teal-300"
+            >
+              Criar conta
+            </a>
+            <a
+              href="/login"
+              className="inline-flex h-10 items-center rounded-xl border border-slate-700 px-4 text-sm font-semibold text-slate-200 transition hover:border-cyan-300/70 hover:text-cyan-200"
+            >
+              Já tenho conta
+            </a>
+            <a
+              href="/configuracoes"
+              className="inline-flex h-10 items-center rounded-xl border border-cyan-400/30 px-4 text-sm font-semibold text-cyan-200 transition hover:border-cyan-300 hover:bg-cyan-400/10"
+            >
+              Configurar modelos de IA
+            </a>
+          </div>
+
+          <div className="mt-6 grid gap-3 sm:grid-cols-3">
+            <article className="rounded-2xl border border-slate-800 bg-slate-900/50 p-4">
+              <h2 className="text-sm font-semibold text-white">Acesso organizado</h2>
+              <p className="mt-1.5 text-xs leading-5 text-slate-400">
+                Cadastro, login e áreas autenticadas para a experiência do seu produto.
+              </p>
+            </article>
+            <article className="rounded-2xl border border-slate-800 bg-slate-900/50 p-4">
+              <h2 className="text-sm font-semibold text-white">Jornadas de receita</h2>
+              <p className="mt-1.5 text-xs leading-5 text-slate-400">
+                Explore os fluxos de checkout e pagamento disponíveis na plataforma.
+              </p>
+            </article>
+            <article className="rounded-2xl border border-slate-800 bg-slate-900/50 p-4">
+              <h2 className="text-sm font-semibold text-white">Operação integrada</h2>
+              <p className="mt-1.5 text-xs leading-5 text-slate-400">
+                Acesse os módulos de conteúdo, streaming e gestão por um único portal.
+              </p>
+            </article>
+          </div>
+        </section>
+
+        <h2 className="mt-7 font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-400">
+          Explore a plataforma
+        </h2>
+        <nav aria-label="root-navigation" className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
           {PORTAL_NODES.map((node) => {
             const Icon = node.icon;
             const isSelected = node.id === activeId;
@@ -419,6 +477,7 @@ export default function SaaSRootPortal() {
             <ArrowUpRight className="h-4 w-4" />
           </a>
         </footer>
+
       </section>
     </main>
   );

@@ -10,7 +10,6 @@ interface WebhookTestResponse {
   transactionId?: string;
   status?: string;
   amountBRL?: number;
-  settlementVault?: string;
   message?: string;
   error?: string;
 }
@@ -78,18 +77,14 @@ export default function WebhookVerificationPanel() {
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 border-b border-slate-200 pb-4">
         <div>
           <span className="inline-block text-xs font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded bg-emerald-800 text-white mb-1">
-            Auditoria Real â€¢ HMAC SHA-256 &amp; IdempotÃªncia
+            Simulação Local â€¢ HMAC SHA-256
           </span>
           <h2 className="text-lg sm:text-xl font-extrabold text-slate-900">
-            ConfirmaÃ§Ã£o Antifraude de Pagamentos via Webhook (/api/webhooks/payment)
+            Teste de assinatura (não confirma pagamentos reais)
           </h2>
           
         </div>
 
-        <div className="rounded-xl bg-slate-950 text-white px-3.5 py-2 text-xs shrink-0">
-          <div className="font-bold text-emerald-400">Destino Encapsulado</div>
-          <div className="font-mono">VAULT-BRL-NUBANK-PROTECTED</div>
-        </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -184,8 +179,7 @@ export default function WebhookVerificationPanel() {
           {lastResult.eventId && (
             <p className="font-mono text-[11px] text-slate-300">
               eventId: {lastResult.eventId} | idempotentReplay:{" "}
-              {String(Boolean(lastResult.idempotentReplay))} | vault:{" "}
-              {lastResult.settlementVault || "N/A"}
+              {String(Boolean(lastResult.idempotentReplay))}
             </p>
           )}
         </div>

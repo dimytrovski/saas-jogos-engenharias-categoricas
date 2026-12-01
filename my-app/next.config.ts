@@ -1,7 +1,8 @@
 const nextConfig = {
-images: {
+  output: "standalone",
+  images: {
     remotePatterns: [],
-  }
+  },
 };
 
-module.exports = nextConfig;
+export default nextConfig;

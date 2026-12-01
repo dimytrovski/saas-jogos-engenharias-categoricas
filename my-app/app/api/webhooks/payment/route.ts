@@ -13,22 +13,15 @@ interface PaymentWebhookPayload {
 // Registro em memória no processo do servidor para idempotência básica (em produção, use banco/Redis)
 const processedEventIds = new Set<string>();
 
-function getWebhookSecret(): string {
-  return (
-    process.env.CHECKOUT_WEBHOOK_SECRET ||
-    "dev-local-webhook-secret-change-in-production"
-  );
-}
-
 export function computeExpectedSignature(rawBody: string, secret: string): string {
   return crypto.createHmac("sha256", secret).update(rawBody, "utf8").digest("hex");
 }
 
-function isSignatureValid(rawBody: string, providedHex: string | null): boolean {
+function isSignatureValid(rawBody: string, providedHex: string | null, secret: string): boolean {
   if (!providedHex || !/^[0-9a-fA-F]{64}$/.test(providedHex.trim())) {
     return false;
   }
-  const expectedHex = computeExpectedSignature(rawBody, getWebhookSecret());
+  const expectedHex = computeExpectedSignature(rawBody, secret);
   const expectedBuf = Buffer.from(expectedHex, "hex");
   const providedBuf = Buffer.from(providedHex.trim().toLowerCase(), "hex");
 
@@ -39,11 +32,26 @@ function isSignatureValid(rawBody: string, providedHex: string | null): boolean 
 }
 
 export async function POST(req: NextRequest) {
+  if (process.env.NODE_ENV === "production") {
+    return NextResponse.json(
+      { ok: false, error: "Este endpoint é exclusivo para simulação local; use o webhook do Mercado Pago." },
+      { status: 404 }
+    );
+  }
+
+  const secret = process.env.CHECKOUT_WEBHOOK_SECRET;
+  if (!secret || Buffer.byteLength(secret, "utf8") < 32) {
+    return NextResponse.json(
+      { ok: false, error: "CHECKOUT_WEBHOOK_SECRET não configurado corretamente." },
+      { status: 503 }
+    );
+  }
+
   try {
     const rawBody = await req.text();
     const signatureHeader = req.headers.get("x-webhook-signature");
 
-    if (!isSignatureValid(rawBody, signatureHeader)) {
+    if (!isSignatureValid(rawBody, signatureHeader, secret)) {
       return NextResponse.json(
         {
           ok: false,
@@ -87,9 +95,6 @@ export async function POST(req: NextRequest) {
         : 24.9;
 
     const status = payload.status || "approved";
-    const vaultRef =
-      process.env.SETTLEMENT_MASKED_REF || "VAULT-BRL-NUBANK-PROTECTED";
-
     return NextResponse.json({
       ok: true,
       verified: true,
@@ -100,10 +105,9 @@ export async function POST(req: NextRequest) {
       amountBRL,
       currency: "BRL",
       method: payload.method || "Pix",
-      settlementVault: vaultRef,
       rawBankDataExposed: false,
       message:
-        "Pagamento autenticado via HMAC e registrado com idempotência no servidor.",
+        "Simulação local: assinatura HMAC validada. Nenhuma cobrança real ou alteração persistente foi realizada.",
     });
   } catch {
     return NextResponse.json(

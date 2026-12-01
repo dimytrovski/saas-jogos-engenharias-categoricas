@@ -18,6 +18,10 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
+## Google AI Studio model catalog
+
+After signing in, the `/configuracoes` page loads models available to the Google AI Studio API key from the server-side `GET /api/ai/models` endpoint. Set `GEMINI_API_KEY` in `.env.local` using a key from [Google AI Studio](https://aistudio.google.com/apikey), then restart the development server. The selected model is saved in the current browser; the API key is never sent to the client.
+
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
 ## Learn More

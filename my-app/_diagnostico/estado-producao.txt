@@ -1,0 +1,139 @@
+﻿=== ESTADO DO PROJETO E AMBIENTE ===
+Data/Hora: 2026-11-24 10:25:13
+Diretorio atual: C:\Users\dimyt\OneDrive\Documentos\meu-projeto-saas\my-app
+Node version: v26.13.1
+NPM version: 11.20.0
+
+--- GIT STATUS & LOG ---
+A  app/api/investor-ready/route.ts
+A  app/api/live-pulse/route.ts
+MM app/receita/page.tsx
+A  components/ContestEditorialShowcase.tsx
+ M components/EngineeringDequeStudio.tsx
+ M components/RemainingPlatformsSpinHub.tsx
+A  components/SynStromInitialMenu.tsx
+ M components/TopPlatformControls.tsx
+ M package-lock.json
+ M package.json
+A  synstrom-check-rotas.txt
+?? ARCHITECTURE_SYNSTROM.md
+?? app/api/auth/
+?? app/api/contest/
+?? app/conta-oauth/
+?? components/EngineeringDequeStudio.tsx.bak
+?? components/EngineeringDequeStudio.tsx.bak-20261123-162223
+?? components/RemainingPlatformsSpinHub.tsx.bak
+?? components/TopPlatformControls.tsx.bak-20261123-163624
+?? components/platformControls.constants.ts
+?? components/remainingPlatforms.constants.ts
+?? config/
+?? core/
+?? deploy-bundle/
+?? modules/
+?? smoke-test.mjs
+?? src/app/api/assets/
+?? src/core/
+?? src/database/
+?? src/modules/
+?? src/services/
+?? src/shared/
+
+b195f05 feat(api): add private server-side revenue scenario calculator
+e5cc3b0 feat(implantacao): add R$ 30000 target scenarios and sync deployment portal
+059a594 chore(synstrom): standardize runtime port 3000, jwt issuer and utf-8 strings
+a029794 feat(lives): add magnetic spring-physics mesh canvas on /lives
+dadab81 feat(root-portal): add coupled flow-field canvas background on SynStrom home
+
+--- ARQUIVOS .ENV* (MASCARADOS) ---
+Arquivo: .env
+DB_HOST=localhost
+DB_PORT=3306
+DB_USER=usuario_saas
+DB_PASSWORD=***MASCARADO***
+DB_NAME=meu_saas
+
+Arquivo: .env.example
+# Mantenha dados sensiveis fora do repositorio e nunca use NEXT_PUBLIC_ para dados bancarios/Pix privados
+SETTLEMENT_INSTITUTION=Nubank
+SETTLEMENT_MASKED_REF=NUBANK-BRL-ENCAPSULATED
+CHECKOUT_WEBHOOK_SECRET=***MASCARADO***
+Arquivo: .env.local
+DB_HOST=127.0.0.1
+DB_PORT=3307
+DB_USER=app_saas
+DB_PASSWORD=***MASCARADO***
+DB_NAME=saas_db
+ANTMEDIA_HOST=127.0.0.1
+ANTMEDIA_PORT=5080
+ANTMEDIA_RTMP_URL=rtmp://172.30.112.1/LiveApp
+ANTMEDIA_HLS_BASE_URL=http:///LiveApp/streams
+
+# === SynStrom OAuth Providers (Servidor / Next.js Route Handlers) ===
+SYNSTROM_OAUTH_BASE_REDIRECT="http://localhost:3000/api/auth/oauth-links/callback"
+
+# Google Chrome (Google Identity / OAuth 2.0)
+OAUTH_GOOGLE_CLIENT_ID="821574977922-932hvthbsv8q76t6ornr6i9jppjo8bbn.apps.googleusercontent.com"
+OAUTH_GOOGLE_CLIENT_SECRET=***MASCARADO***
+
+OAUTH_GOOGLE_CLIENT_ID=821574977922-932hvthbsv8q76t6orrr6l9jppjo8bbn.apps.googleusercontent.com
+OAUTH_GOOGLE_CLIENT_SECRET=***MASCARADO***
+GEMINI_API_KEY=***MASCARADO***
+DATABASE_URL=***MASCARADO***
+
+--- SERVICOS E PORTAS (3000, 3307, 5432) ---
+Porta 3000 : TcpTestSucceeded=True
+Porta 3307 : TcpTestSucceeded=False
+Porta 5432 : TcpTestSucceeded=False
+
+--- PACKAGE.JSON ---
+{
+    "name": "my-app",
+    "version": "0.1.0",
+    "private": true,
+    "scripts": {
+        "dev": "next dev --webpack",
+        "build": "next build",
+        "start": "next start",
+        "lint": "eslint"
+    },
+    "dependencies": {
+        "@google/genai": "^3.6.1",
+        "@next/swc-win32-x64-msvc": "^16.4.6",
+        "clsx": "^2.1.1",
+        "dashjs": "^5.3.0",
+        "ethers": "^6.17.0",
+        "hls.js": "^1.7.4",
+        "ipify": "^7.0.0",
+        "jose": "^6.2.18",
+        "js": "^0.1.0",
+        "lucide-react": "^1.78.0",
+        "mysql2": "^3.24.6",
+        "next": "16.4.6",
+        "nodemailer": "^10.6.1",
+        "obs": "^1.0.2",
+        "obs-websocket-js": "^5.0.8",
+        "pg": "^8.23.1",
+        "react": "19.3.0",
+        "react-dom": "19.3.0",
+        "redis": "^6.3.1",
+        "sharp": "^0.35.5",
+        "socket.io": "^4.8.4",
+        "tailwind-merge": "^3.7.1",
+        "websock": "^0.3.19"
+    },
+    "devDependencies": {
+        "@tailwindcss/turbopack": "4.3.3",
+        "@types/node": "^20",
+        "@types/nodemailer": "^8.0.2",
+        "@types/pg": "^8.23.1",
+        "@types/react": "^19",
+        "@types/react-dom": "^19",
+        "eslint": "^9",
+        "eslint-config-next": "16.4.6",
+        "tailwindcss": "4.3.3",
+        "typescript": "5.9.3"
+    },
+    "type": "module"
+}
+
+

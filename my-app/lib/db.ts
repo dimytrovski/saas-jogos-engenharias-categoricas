@@ -11,13 +11,32 @@ export interface DbConfig {
 let pool: mysql.Pool | null = null;
 
 export function getDbConfig(): DbConfig {
-  return {
-    host: process.env.DB_HOST || "127.0.0.1",
-    port: Number(process.env.DB_PORT || 3307),
-    user: process.env.DB_USER || "app_saas",
-    password: process.env.DB_PASSWORD || "",
-    database: process.env.DB_NAME || "saas_db",
-  };
+  const host = process.env.DB_HOST;
+  const user = process.env.DB_USER;
+  const password = process.env.DB_PASSWORD;
+  const database = process.env.DB_NAME;
+  const portRaw = process.env.DB_PORT;
+
+  const missing = [
+    host ? null : "DB_HOST",
+    portRaw ? null : "DB_PORT",
+    user ? null : "DB_USER",
+    password === undefined || password === "" ? "DB_PASSWORD" : null,
+    database ? null : "DB_NAME",
+  ].filter(Boolean) as string[];
+
+  if (missing.length > 0) {
+    throw new Error(
+      `Missing or empty required database environment variables: ${missing.join(", ")}.`,
+    );
+  }
+
+  const port = Number(portRaw);
+  if (!Number.isInteger(port) || port <= 0 || port > 65535) {
+    throw new Error("DB_PORT must be a valid TCP port number.");
+  }
+
+  return { host: host as string, port, user: user as string, password: password as string, database: database as string };
 }
 
 export function getPool(): mysql.Pool {

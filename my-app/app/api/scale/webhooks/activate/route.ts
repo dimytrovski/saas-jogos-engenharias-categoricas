@@ -23,7 +23,13 @@ function verifySignature(rawBody: string, headerSig: string | null, secret: stri
 export async function POST(req: NextRequest) {
   try {
     const rawBody = await req.text();
-    const secret = process.env.WEBHOOK_SIGNING_SECRET || "dev_local_webhook_secret";
+    const secret = process.env.WEBHOOK_SIGNING_SECRET;
+    if (!secret || Buffer.byteLength(secret, "utf8") < 32) {
+      return NextResponse.json(
+        { ok: false, code: "WEBHOOK_NOT_CONFIGURED", error: "WEBHOOK_SIGNING_SECRET nao configurado." },
+        { status: 503 }
+      );
+    }
     const sigHeader = req.headers.get("x-webhook-signature");
 
     if (!verifySignature(rawBody, sigHeader, secret)) {

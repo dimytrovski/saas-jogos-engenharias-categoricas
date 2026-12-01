@@ -10,50 +10,39 @@ export async function getDigestPool(): Promise<mysql.Pool> {
     return global.__progressDigestPool;
   }
 
-  const candidates = [
-    {
-      host: process.env.DB_HOST?.trim() || process.env.MYSQL_HOST?.trim() || "127.0.0.1",
-      port: Number(process.env.DB_PORT || process.env.MYSQL_PORT || 3307),
-      user: process.env.DB_USER?.trim() || process.env.MYSQL_USER?.trim() || "root",
-      password: process.env.DB_PASSWORD ?? process.env.MYSQL_PASSWORD ?? "",
-      database: process.env.DB_NAME?.trim() || process.env.MYSQL_DATABASE?.trim() || "saas_gamers"
-    },
-    {
-      host: "127.0.0.1",
-      port: 3307,
-      user: "root",
-      password: "",
-      database: "saas_gamers"
-    },
-    {
-      host: "127.0.0.1",
-      port: 3307,
-      user: "usuario_saas",
-      password: process.env.DB_PASSWORD || "!Dimy2002",
-      database: "meu_saas"
-    }
-  ];
+  const host = process.env.DB_HOST?.trim() || process.env.MYSQL_HOST?.trim();
+  const user = process.env.DB_USER?.trim() || process.env.MYSQL_USER?.trim();
+  const password = process.env.DB_PASSWORD ?? process.env.MYSQL_PASSWORD;
+  const database = process.env.DB_NAME?.trim() || process.env.MYSQL_DATABASE?.trim();
+  const port = Number(process.env.DB_PORT || process.env.MYSQL_PORT);
+  const missing = [
+    !host && "DB_HOST",
+    !user && "DB_USER",
+    !password && "DB_PASSWORD",
+    !database && "DB_NAME",
+    !process.env.DB_PORT && !process.env.MYSQL_PORT && "DB_PORT",
+  ].filter(Boolean);
 
-  let lastErr: unknown = null;
-  for (const cfg of candidates) {
-    const candidatePool = mysql.createPool({
-      ...cfg,
-      waitForConnections: true,
-      connectionLimit: 10,
-      queueLimit: 0,
-      connectTimeout: 4000,
-      dateStrings: true
-    });
-    try {
-      const conn = await candidatePool.getConnection();
-      conn.release();
-      global.__progressDigestPool = candidatePool;
-      return candidatePool;
-    } catch (err) {
-      lastErr = err;
-      await candidatePool.end().catch(() => {});
-    }
+  if (missing.length > 0) {
+    throw new Error(`Missing required database environment variables: ${missing.join(", ")}.`);
   }
 
-  throw lastErr instanceof Error ? lastErr : new Error("Falha ao conectar ao MariaDB na porta 3307");
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error("DB_PORT must be a valid TCP port.");
+  }
+
+  const pool = mysql.createPool({
+    host: host!,
+    port,
+    user: user!,
+    password: password!,
+    database: database!,
+    waitForConnections: true,
+    connectionLimit: 10,
+    queueLimit: 0,
+    connectTimeout: 4000,
+    dateStrings: true,
+  });
+  global.__progressDigestPool = pool;
+  return pool;
 }

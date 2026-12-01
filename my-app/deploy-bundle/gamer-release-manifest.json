@@ -1,0 +1,13 @@
+{
+  "projectVersion": "0.1.0",
+  "targetCloud": "google-cloud",
+  "sourceTable": "live_access_passes",
+  "communityFilter": "Gamer",
+  "generatedAt": "2026-11-23T22:33:29.375Z",
+  "billingReadyCheck": {
+    "hasActiveGamerPasses": false,
+    "totalFiltered": 0,
+    "totalInTable": 1
+  },
+  "passes": []
+}

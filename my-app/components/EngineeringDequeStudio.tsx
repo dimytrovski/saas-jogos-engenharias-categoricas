@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import CerroNavigationHub from "./CerroNavigationHub";
@@ -1032,7 +1032,7 @@ export default function EngineeringDequeStudio({
 
             return (
               <div
-                key={`-`}
+                key={`${node.id}-${idx}`}
                 onClick={() => setSelectedId(node.id)}
                 className={`cursor-pointer rounded-xl border p-4 transition-all `}
               >
@@ -1365,6 +1365,8 @@ export default function EngineeringDequeStudio({
     </div>
   );
 }
+
+
 
 
 

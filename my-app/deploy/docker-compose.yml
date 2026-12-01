@@ -1,32 +1,51 @@
-﻿version: '3.8'
-
 services:
   nextjs-app:
-    build: .
+    image: ${APP_IMAGE:?Set APP_IMAGE to an image accessible by all Swarm nodes}
+    build:
+      context: ..
+      dockerfile: Dockerfile
     ports:
-      - '3000:3000'
+      - target: 3000
+        published: 3000
+        protocol: tcp
+        mode: ingress
     environment:
       - NODE_ENV=production
-      - REDIS_URL=redis://cache-cluster:6379
-      - DATABASE_WRITE_URL=\
-      - DATABASE_READ_URL=\
+      - DB_HOST=${DB_HOST:?Set DB_HOST to the MySQL/MariaDB primary endpoint}
+      - DB_PORT=${DB_PORT:-3306}
+      - DB_USER=${DB_USER:?Set DB_USER}
+      - DB_PASSWORD=${DB_PASSWORD:?Set DB_PASSWORD}
+      - DB_NAME=${DB_NAME:?Set DB_NAME}
+      - REDIS_URL=${REDIS_URL:?Set REDIS_URL to a managed or highly available Redis endpoint}
+      - MERCADOPAGO_ACCESS_TOKEN=${MERCADOPAGO_ACCESS_TOKEN:-}
+      - MERCADOPAGO_WEBHOOK_SECRET=${MERCADOPAGO_WEBHOOK_SECRET:-}
+      - MERCADOPAGO_WEBHOOK_URL=${MERCADOPAGO_WEBHOOK_URL:-}
     deploy:
       replicas: 4
+      placement:
+        constraints:
+          - node.labels.synstrom == true
+        preferences:
+          - spread: node.labels.zone
       update_config:
-        parallelism: 2
+        parallelism: 1
+        order: start-first
         delay: 10s
+        failure_action: rollback
+      rollback_config:
+        parallelism: 1
+        order: stop-first
       restart_policy:
         condition: on-failure
-    depends_on:
-      - cache-cluster
-
-  cache-cluster:
-    image: redis:7-alpine
-    command: redis-server --appendonly yes --maxmemory 2gb --maxmemory-policy allkeys-lru
-    ports:
-      - '6379:6379'
-    volumes:
-      - redis_data:/data
-
-volumes:
-  redis_data:
+        delay: 5s
+        max_attempts: 3
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s

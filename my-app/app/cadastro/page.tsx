@@ -4,14 +4,15 @@ import React, { useState } from "react";
 
 export default function CadastroUsuarioPage() {
   const [loading, setLoading] = useState(false);
-  const [mensagem, setMensagem] = useState("");
+  const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const form = e.currentTarget;
     setLoading(true);
-    setMensagem("");
+    setFeedback(null);
 
-    const formData = new FormData(e.currentTarget);
+    const formData = new FormData(form);
     const payload = Object.fromEntries(formData.entries());
 
     try {
@@ -21,11 +22,27 @@ export default function CadastroUsuarioPage() {
         body: JSON.stringify(payload),
       });
 
-      if (!res.ok) throw new Error("Erro ao cadastrar usuário.");
-      setMensagem("Cadastro realizado com sucesso!");
-      e.currentTarget.reset();
-    } catch (err) {
-      setMensagem("Não foi possível concluir o cadastro. Verifique os dados.");
+      const responseBody = await res.json();
+      if (!res.ok) {
+        throw new Error(
+          typeof responseBody.error === "string"
+            ? responseBody.error
+            : "Não foi possível concluir o cadastro.",
+        );
+      }
+
+      setFeedback({
+        type: "success",
+        text: responseBody.message ?? "Cadastro realizado com sucesso.",
+      });
+      form.reset();
+    } catch (error) {
+      setFeedback({
+        type: "error",
+        text: error instanceof Error
+          ? error.message
+          : "Não foi possível conectar ao serviço de cadastro.",
+      });
     } finally {
       setLoading(false);
     }
@@ -61,7 +78,7 @@ export default function CadastroUsuarioPage() {
           {/* 4. Senha */}
           <div>
             <label className="block text-xs uppercase text-slate-400 mb-1">4. Senha</label>
-            <input type="password" name="senha" minLength={8} required className="w-full p-2.5 rounded-lg bg-slate-800 border border-slate-700" />
+            <input type="password" name="senha" minLength={8} maxLength={128} autoComplete="new-password" required className="w-full p-2.5 rounded-lg bg-slate-800 border border-slate-700" />
           </div>
 
           {/* 5. CPF */}
@@ -122,7 +139,31 @@ export default function CadastroUsuarioPage() {
           {loading ? "Salvando no MySQL..." : "Finalizar Cadastro"}
         </button>
 
-        {mensagem && null}
+        {feedback && (
+          <div
+            role={feedback.type === "error" ? "alert" : "status"}
+            aria-live="polite"
+            className={`rounded-lg border px-4 py-3 text-sm ${
+              feedback.type === "error"
+                ? "border-rose-500/40 bg-rose-950/40 text-rose-200"
+                : "border-emerald-500/40 bg-emerald-950/40 text-emerald-200"
+            }`}
+          >
+            <p>{feedback.text}</p>
+            {feedback.type === "success" && (
+              <a href="/login" className="mt-2 inline-block font-semibold underline underline-offset-4">
+                Entrar na conta
+              </a>
+            )}
+          </div>
+        )}
+
+        <p className="text-center text-sm text-slate-400">
+          Já tem uma conta?{" "}
+          <a href="/login" className="font-semibold text-sky-300 hover:text-sky-200">
+            Entrar
+          </a>
+        </p>
       </form>
     </main>
   );
