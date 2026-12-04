@@ -1,159 +1,265 @@
-import { GoogleAuth } from "google-auth-library";
-import { MercadoPagoConfig, Payment } from "mercadopago";
 import { NextRequest, NextResponse } from "next/server";
+import type { FirestoreDocument } from "@/lib/firestore-rest";
+import {
+  getFirestoreDocument,
+  getFirestoreNumber,
+  getFirestoreString,
+  patchFirestoreDocument,
+} from "@/lib/firestore-rest";
+import { isMercadoPagoSignatureValid } from "@/lib/mercadopago-webhook-signature";
 
 export const runtime = "nodejs";
 
-const accessToken = process.env.MERCADO_PAGO_ACCESS_TOKEN;
-const mpClient = accessToken ? new MercadoPagoConfig({ accessToken }) : null;
-const firestoreAuth = new GoogleAuth({
-  scopes: ["https://www.googleapis.com/auth/datastore"],
-});
-
-function toFirestoreFields(data: Record<string, unknown>) {
-  const fields: Record<string, unknown> = {};
-
-  for (const [key, value] of Object.entries(data)) {
-    if (value === null || value === undefined) {
-      fields[key] = { nullValue: null };
-    } else if (typeof value === "boolean") {
-      fields[key] = { booleanValue: value };
-    } else if (typeof value === "number") {
-      fields[key] = Number.isInteger(value)
-        ? { integerValue: String(value) }
-        : { doubleValue: value };
-    } else {
-      fields[key] = { stringValue: String(value) };
-    }
-  }
-
-  return fields;
+interface MercadoPagoPayment {
+  id?: string | number;
+  status?: string;
+  currency_id?: string;
+  transaction_amount?: number;
+  external_reference?: string;
+  payer?: { email?: string };
 }
 
-async function patchFirestoreDocument(
-  projectId: string,
-  collection: string,
-  docId: string,
-  data: Record<string, unknown>
-) {
-  const token = await firestoreAuth.getAccessToken();
-  if (!token) {
-    throw new Error("Google Application Default Credentials não retornou token.");
-  }
-
-  const fields = toFirestoreFields(data);
-  const updateMask = Object.keys(fields)
-    .map((field) => `updateMask.fieldPaths=${encodeURIComponent(field)}`)
-    .join("&");
-  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
-    projectId
-  )}/databases/(default)/documents/${encodeURIComponent(
-    collection
-  )}/${encodeURIComponent(docId)}?${updateMask}`;
-
-  const response = await fetch(url, {
-    method: "PATCH",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ fields }),
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Firestore REST error (${response.status}): ${errorText}`);
-  }
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-async function syncPaymentToFirestore(payload: {
-  paymentId: string;
-  status: string;
-  externalReference?: string | null;
-  amount?: number | null;
-  payerEmail?: string | null;
-}) {
-  const projectId = process.env.FIREBASE_PROJECT_ID || "clube-elite-fc";
-  const nowIso = new Date().toISOString();
-  const paymentDocId = payload.paymentId;
+function amountToCents(amount: number): number | null {
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  const cents = Math.round(amount * 100);
+  return Math.abs(amount * 100 - cents) < 0.000001 ? cents : null;
+}
 
-  await patchFirestoreDocument(projectId, "payments", paymentDocId, {
-    paymentId: paymentDocId,
-    status: payload.status,
-    externalReference: payload.externalReference ?? null,
-    amount: payload.amount ?? null,
-    payerEmail: payload.payerEmail ?? null,
-    updatedAt: nowIso,
-    ...(payload.status === "approved" ? { paidAt: nowIso } : {}),
-  });
+function readPaymentId(
+  payload: Record<string, unknown>,
+  searchParams: URLSearchParams
+): string {
+  const data = isRecord(payload.data) ? payload.data : {};
+  const queryId = searchParams.get("data.id") || searchParams.get("id");
+  const payloadId =
+    typeof data.id === "string" || typeof data.id === "number"
+      ? String(data.id)
+      : "";
+  const fallbackId =
+    (payload.type === "payment" || searchParams.get("type") === "payment") &&
+    (typeof payload.id === "string" || typeof payload.id === "number")
+      ? String(payload.id)
+      : "";
+  return (queryId || payloadId || fallbackId).trim();
+}
 
-  if (payload.externalReference) {
-    await patchFirestoreDocument(
-      projectId,
-      "billing_invoices",
-      payload.externalReference,
-      {
-        status: payload.status === "approved" ? "paid" : payload.status,
-        paymentId: paymentDocId,
-        ...(payload.status === "approved" ? { paidAt: nowIso } : {}),
-        updatedAt: nowIso,
-      }
-    );
-  }
+function isMatchingInvoicePayment(
+  payment: MercadoPagoPayment,
+  invoiceId: string,
+  expectedAmountCents: number
+): boolean {
+  return (
+    String(payment.external_reference ?? "") === invoiceId &&
+    payment.currency_id === "BRL" &&
+    amountToCents(payment.transaction_amount ?? 0) === expectedAmountCents
+  );
 }
 
 export async function POST(req: NextRequest) {
-  try {
-    const body = await req.json().catch(() => ({}));
-    const { searchParams } = new URL(req.url);
-    const paymentId =
-      body?.data?.id ||
-      searchParams.get("data.id") ||
-      (body?.type === "payment" || searchParams.get("type") === "payment"
-        ? body?.id || searchParams.get("id")
-        : null);
-
-    if (!paymentId) {
-      return NextResponse.json({ received: true, ignored: true }, { status: 200 });
-    }
-
-    if (!mpClient) {
-      console.error("[Payments Webhook] MERCADO_PAGO_ACCESS_TOKEN ausente.");
-      return NextResponse.json(
-        { error: "Mercado Pago não está configurado." },
-        { status: 500 }
-      );
-    }
-
-    const paymentClient = new Payment(mpClient);
-    const paymentInfo = await paymentClient.get({ id: String(paymentId) });
-    const status = paymentInfo.status || "unknown";
-    const externalReference = paymentInfo.external_reference || null;
-
-    await syncPaymentToFirestore({
-      paymentId: String(paymentId),
-      status,
-      externalReference,
-      amount: paymentInfo.transaction_amount ?? null,
-      payerEmail: paymentInfo.payer?.email ?? null,
-    });
-
+  const accessToken = process.env.MERCADO_PAGO_ACCESS_TOKEN;
+  const webhookSecret = process.env.MERCADOPAGO_WEBHOOK_SECRET;
+  if (!accessToken || !webhookSecret) {
+    console.error("[Payments Webhook] Mercado Pago ou assinatura não configurados.");
     return NextResponse.json(
-      {
-        received: true,
-        paymentId: String(paymentId),
-        status,
-        synced: true,
-      },
-      { status: 200 }
-    );
-  } catch (error) {
-    console.error("[Payments Webhook] Erro ao processar notificação:", error);
-    return NextResponse.json(
-      { error: "Erro ao processar webhook" },
-      { status: 500 }
+      { error: "Webhook de pagamento não configurado." },
+      { status: 503 }
     );
   }
+
+  let payload: unknown;
+  try {
+    payload = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Payload JSON inválido." }, { status: 400 });
+  }
+  if (!isRecord(payload)) {
+    return NextResponse.json({ error: "Payload JSON inválido." }, { status: 400 });
+  }
+
+  const { searchParams } = new URL(req.url);
+  const paymentId = readPaymentId(payload, searchParams);
+  if (!/^\d{1,32}$/.test(paymentId)) {
+    return NextResponse.json(
+      { error: "Identificador de pagamento inválido." },
+      { status: 400 }
+    );
+  }
+
+  if (
+    !isMercadoPagoSignatureValid(
+      paymentId,
+      req.headers.get("x-request-id"),
+      req.headers.get("x-signature"),
+      webhookSecret
+    )
+  ) {
+    return NextResponse.json(
+      { error: "Assinatura Mercado Pago inválida." },
+      { status: 401 }
+    );
+  }
+
+  const notificationType =
+    (typeof payload.type === "string" ? payload.type : "") ||
+    searchParams.get("type") ||
+    searchParams.get("topic") ||
+    "";
+  if (notificationType && notificationType !== "payment") {
+    return NextResponse.json({ received: true, ignored: true }, { status: 200 });
+  }
+
+  let providerResponse: Response;
+  try {
+    providerResponse = await fetch(
+      `https://api.mercadopago.com/v1/payments/${encodeURIComponent(paymentId)}`,
+      {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        cache: "no-store",
+        signal: AbortSignal.timeout(10000),
+      }
+    );
+  } catch (error) {
+    console.error("[Payments Webhook] Falha ao consultar Mercado Pago.", {
+      errorName: error instanceof Error ? error.name : "UnknownError",
+    });
+    return NextResponse.json(
+      { error: "Não foi possível confirmar o pagamento." },
+      { status: 502 }
+    );
+  }
+
+  if (!providerResponse.ok) {
+    console.error("[Payments Webhook] Mercado Pago recusou a consulta.", {
+      status: providerResponse.status,
+    });
+    return NextResponse.json(
+      { error: "Mercado Pago não confirmou o pagamento." },
+      { status: 502 }
+    );
+  }
+
+  let payment: MercadoPagoPayment;
+  try {
+    const body: unknown = await providerResponse.json();
+    if (!isRecord(body)) throw new Error("Resposta de pagamento inválida.");
+    payment = body as MercadoPagoPayment;
+  } catch (error) {
+    console.error("[Payments Webhook] Resposta inválida do Mercado Pago.", {
+      errorName: error instanceof Error ? error.name : "UnknownError",
+    });
+    return NextResponse.json(
+      { error: "Resposta inválida do Mercado Pago." },
+      { status: 502 }
+    );
+  }
+
+  if (String(payment.id ?? "") !== paymentId || !payment.status) {
+    return NextResponse.json(
+      { error: "Identidade ou estado do pagamento inválido." },
+      { status: 502 }
+    );
+  }
+
+  const invoiceId = payment.external_reference;
+  if (!invoiceId || invoiceId.length > 140 || invoiceId.includes("/")) {
+    return NextResponse.json(
+      { received: true, ignored: true, reason: "invalid_invoice_reference" },
+      { status: 200 }
+    );
+  }
+
+  let invoice: FirestoreDocument | null;
+  try {
+    invoice = await getFirestoreDocument("billing_invoices", invoiceId);
+  } catch (error) {
+    console.error("[Payments Webhook] Falha ao carregar invoice.", {
+      invoiceId,
+      errorName: error instanceof Error ? error.name : "UnknownError",
+    });
+    return NextResponse.json(
+      { error: "Não foi possível validar a cobrança." },
+      { status: 503 }
+    );
+  }
+  if (!invoice) {
+    console.error("[Payments Webhook] Invoice de pagamento não encontrada.", {
+      invoiceId,
+      paymentId,
+    });
+    return NextResponse.json(
+      { received: true, ignored: true, reason: "invoice_not_found" },
+      { status: 200 }
+    );
+  }
+
+  const expectedAmount = getFirestoreNumber(invoice.fields, "amountBRL");
+  const expectedAmountCents =
+    expectedAmount === null ? null : amountToCents(expectedAmount);
+  const invoicePaymentId = getFirestoreString(invoice.fields, "paymentId");
+  const invoiceStatus = getFirestoreString(invoice.fields, "status");
+  if (
+    expectedAmountCents === null ||
+    !isMatchingInvoicePayment(payment, invoiceId, expectedAmountCents) ||
+    (invoicePaymentId !== null && invoicePaymentId !== paymentId) ||
+    (invoiceStatus !== "pending" && invoiceStatus !== "paid") ||
+    (invoiceStatus === "paid" && invoicePaymentId !== paymentId)
+  ) {
+    console.error("[Payments Webhook] Pagamento não corresponde à invoice.", {
+      invoiceId,
+      paymentId,
+      currency: payment.currency_id ?? null,
+    });
+    return NextResponse.json(
+      { received: true, ignored: true, reason: "invoice_payment_mismatch" },
+      { status: 200 }
+    );
+  }
+
+  const nowIso = new Date().toISOString();
+  const firstApproval = payment.status === "approved" && invoiceStatus === "pending";
+  try {
+    await patchFirestoreDocument("payments", paymentId, {
+      paymentId,
+      status: payment.status,
+      externalReference: invoiceId,
+      amount: payment.transaction_amount ?? null,
+      currency: payment.currency_id ?? null,
+      payerEmail: payment.payer?.email ?? null,
+      updatedAt: nowIso,
+      ...(firstApproval ? { paidAt: nowIso } : {}),
+    });
+
+    await patchFirestoreDocument("billing_invoices", invoiceId, {
+      ...(firstApproval ? { status: "paid", paidAt: nowIso } : {}),
+      paymentId,
+      paymentStatus: payment.status,
+      updatedAt: nowIso,
+    });
+  } catch (error) {
+    console.error("[Payments Webhook] Falha ao persistir estado do pagamento.", {
+      invoiceId,
+      paymentId,
+      errorName: error instanceof Error ? error.name : "UnknownError",
+    });
+    return NextResponse.json(
+      { error: "Não foi possível atualizar o estado da cobrança." },
+      { status: 503 }
+    );
+  }
+
+  return NextResponse.json(
+    {
+      received: true,
+      paymentId,
+      status: payment.status,
+      synced: true,
+    },
+    { status: 200 }
+  );
 }
 
 export async function GET() {
