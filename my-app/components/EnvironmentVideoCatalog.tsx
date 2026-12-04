@@ -228,9 +228,14 @@ export default function EnvironmentVideoCatalog() {
                       <button
                         type="button"
                         onClick={handleTogglePlay}
+                        aria-label={
+                          isPlayingDemo
+                            ? "Pausar sequência de demonstração"
+                            : "Reproduzir sequência de demonstração"
+                        }
                         className="inline-flex items-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold px-4 py-2 text-xs sm:text-sm transition cursor-pointer shadow"
                       >
-                        <span>{isPlayingDemo ? "Pausar DemonstraÃ§Ã£o" : "Reproduzir DemonstraÃ§Ã£o"}</span>
+                        <span>{isPlayingDemo ? "Pausar demonstração" : "Reproduzir demonstração"}</span>
                       </button>
                     </div>
                   </div>
@@ -261,9 +266,14 @@ export default function EnvironmentVideoCatalog() {
                 <button
                   type="button"
                   onClick={handleTogglePlay}
+                  aria-label={
+                    isPlayingDemo
+                      ? "Pausar sequência de demonstração"
+                      : "Reproduzir sequência de demonstração"
+                  }
                   className="rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold px-3 py-1.5 text-xs transition cursor-pointer"
                 >
-                  {isPlayingDemo ? "Pausar" : "Play"}
+                  {isPlayingDemo ? "Pausar" : "Reproduzir"}
                 </button>
                 <button
                   type="button"

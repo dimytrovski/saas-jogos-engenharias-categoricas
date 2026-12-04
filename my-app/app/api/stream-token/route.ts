@@ -4,13 +4,22 @@ import { enforceResourceCreation } from "@/lib/scale-enforcement";
 import { validateLivePassAccess } from "@/lib/live-pass-guard";
 
 const HLS_BASE_URL = process.env.HLS_BASE_URL || "http://localhost:8080/hls";
-const STREAM_TOKEN_SECRET = process.env.STREAM_TOKEN_SECRET;
-if (!STREAM_TOKEN_SECRET || Buffer.byteLength(STREAM_TOKEN_SECRET, "utf8") < 32) {
-  throw new Error("STREAM_TOKEN_SECRET must be configured with at least 32 bytes.");
-}
 
 export async function POST(req: NextRequest) {
   try {
+    const streamTokenSecret = process.env.STREAM_TOKEN_SECRET;
+    if (!streamTokenSecret || Buffer.byteLength(streamTokenSecret, "utf8") < 32) {
+      return NextResponse.json(
+        {
+          ok: false,
+          allowed: false,
+          code: "STREAM_TOKEN_SECRET_MISSING",
+          error: "STREAM_TOKEN_SECRET must be configured with at least 32 bytes."
+        },
+        { status: 503 }
+      );
+    }
+
     const body = await req.json().catch(() => ({}));
 
     const passCode = String(
@@ -70,7 +79,7 @@ export async function POST(req: NextRequest) {
     const expiresAt = Date.now() + 1000 * 60 * 60;
     const payload = `${streamKey}:${expiresAt}`;
     const signature = crypto
-      .createHmac("sha256", STREAM_TOKEN_SECRET)
+      .createHmac("sha256", streamTokenSecret)
       .update(payload)
       .digest("hex");
     const token = Buffer.from(`${payload}:${signature}`, "utf8").toString("base64url");

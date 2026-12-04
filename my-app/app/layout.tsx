@@ -7,7 +7,11 @@ import { TelemetryProvider } from "./TelemetryContext";
 
 export const metadata: Metadata = {
   title: "SynStrom",
-  description: "SynStrom — Fluxo, Licenciamento e Telemetria"
+  description: "SynStrom — Fluxo, Licenciamento e Telemetria",
+  robots: {
+    index: true,
+    follow: true
+  }
 };
 
 export default function RootLayout({

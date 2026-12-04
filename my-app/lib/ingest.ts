@@ -31,11 +31,6 @@ interface TokenRow extends RowDataPacket {
   scope: "leads" | "costs" | "all";
 }
 
-const INGEST_WEBHOOK_SECRET = process.env.INGEST_WEBHOOK_SECRET;
-if (!INGEST_WEBHOOK_SECRET || Buffer.byteLength(INGEST_WEBHOOK_SECRET, "utf8") < 32) {
-  throw new Error("INGEST_WEBHOOK_SECRET must be configured with at least 32 bytes.");
-}
-
 // Rate limit em memória: 30 req/min por chave.
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
 const RATE_LIMIT = 30;
@@ -55,9 +50,13 @@ export function checkRateLimit(key: string): boolean {
 /** HMAC-SHA256 do corpo cru, comparado em tempo constante. */
 export function verifyIngestSignature(rawBody: string, provided: string | null): boolean {
   if (!provided) return false;
+  const ingestWebhookSecret = process.env.INGEST_WEBHOOK_SECRET;
+  if (!ingestWebhookSecret || Buffer.byteLength(ingestWebhookSecret, "utf8") < 32) {
+    return false;
+  }
   const providedHex = provided.replace(/^sha256=/i, "").trim().toLowerCase();
   if (!/^[0-9a-f]{64}$/.test(providedHex)) return false;
-  const expected = crypto.createHmac("sha256", INGEST_WEBHOOK_SECRET).update(rawBody, "utf8").digest("hex");
+  const expected = crypto.createHmac("sha256", ingestWebhookSecret).update(rawBody, "utf8").digest("hex");
   const a = Buffer.from(expected, "hex");
   const b = Buffer.from(providedHex, "hex");
   return a.length === b.length && crypto.timingSafeEqual(a, b);

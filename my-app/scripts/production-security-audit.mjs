@@ -1,13 +1,41 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync, statSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import process from "node:process";
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const repoRoot = execFileSync("git", ["rev-parse", "--show-toplevel"], {
-  cwd: appRoot,
-  encoding: "utf8",
-}).trim();
+let repoRoot = appRoot;
+try {
+  repoRoot = execFileSync("git", ["rev-parse", "--show-toplevel"], {
+    cwd: appRoot,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+  }).trim();
+} catch {
+  repoRoot = appRoot;
+}
+
+const commitEnv =
+  process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || "";
+let commitSha = commitEnv.slice(0, 7) || "source-build";
+try {
+  commitSha = execFileSync("git", ["rev-parse", "--short", "HEAD"], {
+    cwd: repoRoot,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+  }).trim();
+} catch {
+  if (!commitSha) commitSha = `build-${Date.now().toString(36)}`;
+}
+
+console.log("Production Security & Runtime Audit");
+console.log(`- Project Root: ${repoRoot}`);
+console.log(`- Commit / Release: ${commitSha}`);
+console.log(
+  `- Environment: ${process.env.VERCEL ? "Vercel Deployment" : process.env.NODE_ENV || "production"}`
+);
+
 const dockerIgnore = readFileSync(path.join(appRoot, ".dockerignore"), "utf8");
 const gitIgnore = readFileSync(path.join(appRoot, ".gitignore"), "utf8");
 const failures = [];
@@ -25,15 +53,13 @@ for (const pattern of gitRequired) {
   }
 }
 
-const list = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], {
-  cwd: repoRoot,
-});
 const sourceExtensions = new Set([
   ".cjs", ".conf", ".config", ".js", ".json", ".jsx", ".mjs", ".ps1", ".sh",
   ".sql", ".ts", ".tsx", ".yaml", ".yml",
 ]);
 const ignoredDirectories = new Set([
-  ".git", ".next", "node_modules", ".ui-text-backups", "_diagnostico", "deploy-bundle",
+  ".git", ".next", "node_modules", ".json-backups", ".ui-text-backups",
+  "_diagnostico", "deploy-bundle",
 ]);
 const sensitiveExtensions = new Set([".cer", ".crt", ".der", ".key", ".p12", ".pem", ".pfx"]);
 const secretAssignment =
@@ -49,8 +75,34 @@ function safePath(value) {
   return value.replace(credentialLikeName, "[REDACTED-CREDENTIAL]");
 }
 
-for (const entry of list.toString("utf8").split("\0").filter(Boolean)) {
-  const absolutePath = path.resolve(repoRoot, entry);
+function listFiles(root, relativeDirectory = "") {
+  const directory = path.join(root, relativeDirectory);
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const relativePath = path.join(relativeDirectory, entry.name);
+    if (entry.isDirectory()) {
+      if (ignoredDirectories.has(entry.name)) return [];
+      return listFiles(root, relativePath);
+    }
+    return entry.isFile() ? [path.resolve(root, relativePath)] : [];
+  });
+}
+
+let sourceFiles;
+try {
+  sourceFiles = execFileSync(
+    "git",
+    ["ls-files", "--cached", "--others", "--exclude-standard", "-z"],
+    { cwd: repoRoot, stdio: ["ignore", "pipe", "ignore"] }
+  )
+    .toString("utf8")
+    .split("\0")
+    .filter(Boolean)
+    .map((entry) => path.resolve(repoRoot, entry));
+} catch {
+  sourceFiles = listFiles(appRoot);
+}
+
+for (const absolutePath of sourceFiles) {
   const relativeAppPath = path.relative(appRoot, absolutePath);
   if (relativeAppPath.startsWith("..") || path.isAbsolute(relativeAppPath)) continue;
 

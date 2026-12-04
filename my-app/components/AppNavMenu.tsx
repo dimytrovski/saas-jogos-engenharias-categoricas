@@ -40,6 +40,11 @@ const NAV_OPTIONS: NavOption[] = [
     label: "Modelos de IA",
     href: "/configuracoes",
     hint: "Consultar e selecionar modelos disponíveis no Google AI Studio"
+  },
+  {
+    label: "Integração GitHub",
+    href: "/integracoes/github",
+    hint: "Branches, commits, checks e deployments do repositório SynStrom"
   }
 ];
 

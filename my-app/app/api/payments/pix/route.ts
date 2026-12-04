@@ -9,6 +9,7 @@ import {
   getFirestoreString,
   patchFirestoreDocument,
 } from "@/lib/firestore-rest";
+import { trackPurchase } from "@/lib/analytics/ga4";
 
 export const runtime = "nodejs";
 
@@ -157,6 +158,7 @@ export async function POST(req: NextRequest) {
     }
 
     const amount = getFirestoreNumber(invoice.fields, "amountBRL");
+    const customerId = getFirestoreNumber(invoice.fields, "userId");
     const payerEmail = getFirestoreString(invoice.fields, "payerEmail");
     const amountCents = amount === null ? null : amountToCents(amount);
     if (
@@ -192,6 +194,40 @@ export async function POST(req: NextRequest) {
           paidAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
         });
+        if (customerId !== null) {
+          try {
+            await trackPurchase({
+              transactionId: existingPaymentId,
+              value: amountCents / 100,
+              currency: "BRL",
+              customerId: String(customerId),
+              items: [
+                {
+                  item_id:
+                    getFirestoreString(invoice.fields, "itemId") ??
+                    externalReference,
+                  item_name:
+                    getFirestoreString(invoice.fields, "itemName") ??
+                    getFirestoreString(invoice.fields, "description") ??
+                    externalReference,
+                  price: amountCents / 100,
+                  quantity: 1,
+                },
+              ],
+            });
+          } catch (error) {
+            console.error("[Payments Pix] Falha ao enviar purchase ao GA4.", {
+              invoiceId: externalReference,
+              paymentId: existingPaymentId,
+              errorName: error instanceof Error ? error.name : "UnknownError",
+            });
+          }
+        } else {
+          console.error("[Payments Pix] Invoice sem userId para o GA4.", {
+            invoiceId: externalReference,
+            paymentId: existingPaymentId,
+          });
+        }
         return NextResponse.json(
           { error: "Esta invoice já foi paga." },
           { status: 409 }
@@ -242,6 +278,38 @@ export async function POST(req: NextRequest) {
       ticketUrl: response.ticketUrl,
       updatedAt: new Date().toISOString(),
     });
+
+    if (result.status === "approved") {
+      try {
+        if (customerId === null) {
+          throw new Error("Invoice sem userId para identificação pseudônima no GA4.");
+        }
+        await trackPurchase({
+          transactionId: String(result.id),
+          value: amountCents / 100,
+          currency: "BRL",
+          customerId: String(customerId),
+          items: [
+            {
+              item_id:
+                getFirestoreString(invoice.fields, "itemId") ?? externalReference,
+              item_name:
+                getFirestoreString(invoice.fields, "itemName") ??
+                getFirestoreString(invoice.fields, "description") ??
+                externalReference,
+              price: amountCents / 100,
+              quantity: 1,
+            },
+          ],
+        });
+      } catch (error) {
+        console.error("[Payments Pix] Falha ao enviar purchase ao GA4.", {
+          invoiceId: externalReference,
+          paymentId: String(result.id),
+          errorName: error instanceof Error ? error.name : "UnknownError",
+        });
+      }
+    }
 
     return NextResponse.json(response);
   } catch (error) {

@@ -6,6 +6,7 @@ import {
   getFirestoreString,
   patchFirestoreDocument,
 } from "@/lib/firestore-rest";
+import { trackPurchase } from "@/lib/analytics/ga4";
 import { isMercadoPagoSignatureValid } from "@/lib/mercadopago-webhook-signature";
 
 export const runtime = "nodejs";
@@ -249,6 +250,38 @@ export async function POST(req: NextRequest) {
       { error: "Não foi possível atualizar o estado da cobrança." },
       { status: 503 }
     );
+  }
+
+  if (payment.status === "approved") {
+    const customerId = getFirestoreNumber(invoice.fields, "userId");
+    try {
+      if (customerId === null) {
+        throw new Error("Invoice sem userId para identificação pseudônima no GA4.");
+      }
+      await trackPurchase({
+        transactionId: paymentId,
+        value: expectedAmountCents / 100,
+        currency: "BRL",
+        customerId: String(customerId),
+        items: [
+          {
+            item_id: getFirestoreString(invoice.fields, "itemId") ?? invoiceId,
+            item_name:
+              getFirestoreString(invoice.fields, "itemName") ??
+              getFirestoreString(invoice.fields, "description") ??
+              invoiceId,
+            price: expectedAmountCents / 100,
+            quantity: 1,
+          },
+        ],
+      });
+    } catch (error) {
+      console.error("[Payments Webhook] Falha ao enviar purchase ao GA4.", {
+        invoiceId,
+        paymentId,
+        errorName: error instanceof Error ? error.name : "UnknownError",
+      });
+    }
   }
 
   return NextResponse.json(

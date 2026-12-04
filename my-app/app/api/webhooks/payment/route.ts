@@ -1,5 +1,6 @@
-import crypto from "crypto";
+import { timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { computeExpectedSignature } from "@/lib/webhook-signature";
 
 interface PaymentWebhookPayload {
   eventId?: string;
@@ -13,10 +14,6 @@ interface PaymentWebhookPayload {
 // Registro em memória no processo do servidor para idempotência básica (em produção, use banco/Redis)
 const processedEventIds = new Set<string>();
 
-export function computeExpectedSignature(rawBody: string, secret: string): string {
-  return crypto.createHmac("sha256", secret).update(rawBody, "utf8").digest("hex");
-}
-
 function isSignatureValid(rawBody: string, providedHex: string | null, secret: string): boolean {
   if (!providedHex || !/^[0-9a-fA-F]{64}$/.test(providedHex.trim())) {
     return false;
@@ -28,7 +25,7 @@ function isSignatureValid(rawBody: string, providedHex: string | null, secret: s
   if (expectedBuf.length !== providedBuf.length) {
     return false;
   }
-  return crypto.timingSafeEqual(expectedBuf, providedBuf);
+  return timingSafeEqual(expectedBuf, providedBuf);
 }
 
 export async function POST(req: NextRequest) {

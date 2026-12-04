@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import BusinessMetricsPanel from "@/components/BusinessMetricsPanel";
 import LeadQualificationForm from "@/components/LeadQualificationForm";
 import LogoutButton from "@/components/LogoutButton";
@@ -20,7 +21,15 @@ export default async function DashboardPage() {
             </p>
             <h1 className="mt-2 text-2xl font-bold">Bem-vindo, {user.nomeCompleto}</h1>
           </div>
-          <LogoutButton />
+          <div className="flex items-center gap-3">
+            <Link
+              href="/billing"
+              className="rounded-lg border border-cyan-400/40 px-4 py-2 text-sm font-semibold text-cyan-200 hover:bg-cyan-400/10"
+            >
+              Faturamento
+            </Link>
+            <LogoutButton />
+          </div>
         </header>
 
         <dl className="grid gap-4 rounded-xl border border-slate-800 bg-slate-950/70 p-4 sm:grid-cols-2">

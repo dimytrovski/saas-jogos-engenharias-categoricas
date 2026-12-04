@@ -152,6 +152,49 @@ export default function BillingPage() {
     };
   }, []);
 
+  useEffect(() => {
+    if (
+      !invoices.some(
+        (invoice) => invoice.status === "pending" && invoice.paymentId
+      )
+    ) {
+      return;
+    }
+
+    let active = true;
+    let timeout: ReturnType<typeof setTimeout>;
+
+    const pollInvoices = async () => {
+      try {
+        const updatedInvoices = await requestInvoices();
+        if (!active) return;
+        setInvoices(updatedInvoices);
+        setErrorMessage("");
+        if (
+          updatedInvoices.some(
+            (invoice) => invoice.status === "pending" && invoice.paymentId
+          )
+        ) {
+          timeout = setTimeout(() => void pollInvoices(), 15000);
+        }
+      } catch (error) {
+        if (!active) return;
+        setErrorMessage(
+          error instanceof Error
+            ? error.message
+            : "Não foi possível verificar o estado do pagamento."
+        );
+        timeout = setTimeout(() => void pollInvoices(), 15000);
+      }
+    };
+
+    timeout = setTimeout(() => void pollInvoices(), 15000);
+    return () => {
+      active = false;
+      clearTimeout(timeout);
+    };
+  }, [invoices]);
+
   async function createPix(invoiceId: string) {
     setCreatingInvoiceId(invoiceId);
     setErrorMessage("");

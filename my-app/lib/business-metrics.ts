@@ -53,6 +53,7 @@ export interface BusinessMetrics {
     wonLeads: number;
     lostLeads: number;
     conversionRatePct: number | null;
+    stages: Array<{ status: string; count: number }>;
   };
 }
 
@@ -81,10 +82,9 @@ interface ChurnRow extends RowDataPacket {
 interface AdditionalRow extends RowDataPacket {
   total_platform: string | null;
 }
-interface LeadRow extends RowDataPacket {
-  total: string | number;
-  won: string | number;
-  lost: string | number;
+interface LeadStageRow extends RowDataPacket {
+  status: string;
+  count: string | number;
 }
 
 const num = (v: string | number | null | undefined): number => Number(v ?? 0) || 0;
@@ -232,18 +232,27 @@ export async function getBusinessMetrics(windowDays = 90): Promise<BusinessMetri
   let totalLeads = 0;
   let wonLeads = 0;
   let lostLeads = 0;
+  const stageCounts = new Map<string, number>();
   if (hasLeads) {
-    const [leadRows] = await pool.query<LeadRow[]>(
-      `SELECT
-         COUNT(*) AS total,
-         SUM(CASE WHEN status = 'won' THEN 1 ELSE 0 END) AS won,
-         SUM(CASE WHEN status = 'lost' THEN 1 ELSE 0 END) AS lost
-       FROM acquisition_leads`,
+    const [leadRows] = await pool.query<LeadStageRow[]>(
+      `SELECT status, COUNT(*) AS count
+       FROM acquisition_leads
+       WHERE created_at >= DATE_SUB(NOW(), INTERVAL ? DAY)
+       GROUP BY status`,
+      [windowDays],
     );
-    totalLeads = num(leadRows[0]?.total);
-    wonLeads = num(leadRows[0]?.won);
-    lostLeads = num(leadRows[0]?.lost);
+    for (const row of leadRows) {
+      const count = num(row.count);
+      stageCounts.set(row.status, count);
+      totalLeads += count;
+      if (row.status === "won") wonLeads = count;
+      if (row.status === "lost") lostLeads = count;
+    }
   }
+
+  const stages = ["new", "contacted", "qualified", "trialing", "won", "lost"].map(
+    (status) => ({ status, count: stageCounts.get(status) ?? 0 }),
+  );
 
   const hasRevenue = activeSubscriptions > 0 || totalAcquisitionCostBRL > 0;
   const status: MetricStatus = !hasRevenue
@@ -285,6 +294,7 @@ export async function getBusinessMetrics(windowDays = 90): Promise<BusinessMetri
       lostLeads,
       conversionRatePct:
         totalLeads > 0 && wonLeads > 0 ? Number(((wonLeads / totalLeads) * 100).toFixed(2)) : null,
+      stages,
     },
   };
 }

@@ -12,11 +12,17 @@
 
 ### Vercel
 
-Set the project Root Directory to `my-app`. The `vercel.json` file selects Next.js and uses `npm ci` / `npm run build`. Add production values through the Vercel Environment Variables interface, not the repository. Do not trigger a production deployment until the audit gate passes.
+Keep the project Root Directory at the repository root (`./`). The `vercel.json` file selects Next.js and uses `npm ci` / `npm run build`. Add production values through the Vercel Environment Variables interface, not the repository. Do not trigger a production deployment until the audit gate passes.
 
 ### Render
 
 Use the Blueprint at `my-app/render.yaml` and keep the service Root Directory as `my-app`. The Blueprint disables automatic deploys and uses the paid Starter plan. Provision MySQL/MariaDB and Redis separately; the Blueprint does not create data services.
+
+### System diagnostics
+
+- `GET /api/health` checks the database connection and returns `503` when MySQL is unreachable.
+- `GET /api/system/bootstrap` confirms that the application API is serving requests. It returns `{ ok, service, status, timestamp }`.
+- `GET /api/system/state` returns the same runtime status plus the current process uptime in seconds. These system endpoints do not imply database health; use `/api/health` for that check. Responses are not cached.
 
 ### Docker / Swarm
 
@@ -28,8 +34,10 @@ Provide these values through the platform's protected environment/secret manager
 
 - Database: `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`; `MYSQL_*` aliases are accepted only by the digest pool.
 - Sessions/passwords: `AUTH_JWT_SECRET` and `AUTH_PASSWORD_PEPPER` (at least 32 bytes each).
-- Firebase Admin: `FIREBASE_SERVICE_ACCOUNT_JSON`, containing the service-account JSON as a protected secret. The `NEXT_PUBLIC_FIREBASE_*` values are public Firebase Web App identifiers, not private credentials; set them in the platform so the browser can obtain ID tokens.
-- Payments: `MERCADOPAGO_ACCESS_TOKEN`, `MERCADOPAGO_WEBHOOK_SECRET`, `MERCADOPAGO_WEBHOOK_URL`, and `CHECKOUT_WEBHOOK_SECRET`.
+- Firebase Admin token verification: `FIREBASE_SERVICE_ACCOUNT_JSON` remains required only for routes that verify Firebase bearer tokens. Billing APIs use the existing HttpOnly session cookie. The `NEXT_PUBLIC_FIREBASE_*` values are public Firebase Web App identifiers, not private credentials.
+- Firestore billing access: configure Google Application Default Credentials through workload identity federation for the Vercel runtime; no service-account private-key JSON is required. Grant that runtime identity `roles/datastore.user` on `clube-elite-fc`. Keep Firestore client rules closed; do not grant public writes.
+- Payments: `MERCADO_PAGO_ACCESS_TOKEN`, `MERCADOPAGO_WEBHOOK_SECRET`, and `MERCADO_PAGO_INVOICE_WEBHOOK_URL` (public HTTPS URL ending in `/api/payments/webhook`) for Pix invoices. The scale checkout uses `MERCADOPAGO_ACCESS_TOKEN`, `MERCADOPAGO_WEBHOOK_SECRET`, and `MERCADOPAGO_WEBHOOK_URL`. Keep provider secrets in the platform secret manager.
+- Billing invoices: each `billing_invoices/{invoiceId}` document must have numeric `userId` matching `usuarios.id`, numeric `amountBRL` in BRL, `payerEmail`, and `status` (`pending` or `paid`). The invoice document ID is sent as Mercado Pago `external_reference`.
 - Outbound/internal webhooks: `WEBHOOK_SIGNING_SECRET` (at least 32 bytes).
 - AI and streaming: `GEMINI_API_KEY`, `STREAM_TOKEN_SECRET`, and `HLS_BASE_URL`.
 
@@ -59,10 +67,15 @@ Provide these values through the platform's protected environment/secret manager
 | `POST /api/scale/webhooks/inbound` | Machine-to-machine callback; requires `WEBHOOK_SIGNING_SECRET`, a valid HMAC, and an event ID. Idempotency state is stored in MySQL under a named lock. |
 | `POST /api/webhooks/payment` | Local simulation only; returns `404` in production and requires `CHECKOUT_WEBHOOK_SECRET` outside production. It does not represent a payment gateway. |
 | `POST /api/scale/webhooks/activate` | **Not approved for production yet:** legacy activation route still accepts a generic shared-secret event and can mutate payment state without provider-side payment confirmation. Do not expose it. |
+| `GET /api/payments/invoices` | Requires an active user session; lists at most 50 invoices matching the user's numeric `userId` through authenticated Firestore REST access. |
+| `POST /api/payments/pix` | Requires an active user session; accepts only `externalReference`, validates invoice ownership/status and reads amount/email server-side. Uses a stable provider idempotency key and requires a configured HTTPS invoice-webhook URL. A terminal payment requires a new invoice rather than a second charge attempt. |
+| `POST /api/payments/webhook` | Verifies Mercado Pago's `x-signature`/`x-request-id`, fetches the payment from Mercado Pago, checks invoice reference, BRL currency and exact amount, then persists the payment and invoice state using authenticated Firestore REST access. Rejected/mismatched events do not mark invoices paid. |
+
+Invoice documents are currently provisioned in Firestore; the billing screen does not define product prices or create invoices. Do not treat the Pix endpoint as a subscription checkout or as proof that a commercial pricing/catalog flow is ready.
 
 ## Release blockers
 
 - Two legacy paths remain unaudited because edits were not approved: the OAuth link handlers and `/api/scale/webhooks/activate`. The production audit gate must not be bypassed.
 - `lib/db.ts` still has local connection defaults; update it to require protected database environment values before release.
 - Four high-severity dependency advisories were reported after adding the Firebase client SDK. Review `npm audit` and upgrade deliberately; no automatic broad fix was applied.
-- The local production build was not verified: the first attempt failed on a stale Turbopack persistence cache. TypeScript validation passed; run the build under Node 22 after resolving the blockers.
+- The production build uses Webpack to avoid Turbopack's local persistence-cache issue. A subsequent local build hit `EBUSY` while a Next process held files under `.next`; rerun after stopping the local Next process or in a clean build workspace.

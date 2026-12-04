@@ -33,6 +33,7 @@ interface BusinessMetricsPayload {
     wonLeads: number;
     lostLeads: number;
     conversionRatePct: number | null;
+    stages: Array<{ status: string; count: number }>;
   };
 }
 
@@ -47,6 +48,15 @@ const CHANNEL_LABELS: Record<string, string> = {
   paid_ads: "Anúncios pagos",
   event_conference: "Eventos/congressos",
   referral: "Indicação",
+};
+
+const FUNNEL_STAGES: Record<string, { label: string; color: string }> = {
+  new: { label: "Novos", color: "bg-sky-400" },
+  contacted: { label: "Contatados", color: "bg-cyan-400" },
+  qualified: { label: "Qualificados", color: "bg-violet-400" },
+  trialing: { label: "Em avaliação", color: "bg-amber-400" },
+  won: { label: "Convertidos", color: "bg-emerald-400" },
+  lost: { label: "Perdidos", color: "bg-rose-400" },
 };
 
 const STATUS_LABELS: Record<BusinessMetricsPayload["status"], { label: string; className: string }> = {
@@ -81,42 +91,6 @@ function MetricCard({
       <p className="mt-1 text-xs text-slate-400 sm:text-sm">{hint}</p>
       <p className="mt-2 text-[11px] leading-snug text-slate-500 sm:text-xs">{detail}</p>
     </div>
-  );
-}
-
-/** Barra de progresso acessível do funil — largura limitada a 100%. */
-function FunnelBar({
-  label,
-  count,
-  max,
-  colorClass,
-}: {
-  label: string;
-  count: number;
-  max: number;
-  colorClass: string;
-}) {
-  const widthPct = max > 0 ? Math.min(100, (count / max) * 100) : 0;
-  return (
-    <li>
-      <div className="flex items-baseline justify-between gap-2 text-xs text-slate-400 sm:text-sm">
-        <span className="text-slate-300">{label}</span>
-        <span className="font-mono text-slate-400">{count}</span>
-      </div>
-      <div
-        role="meter"
-        aria-valuemin={0}
-        aria-valuemax={max}
-        aria-valuenow={count}
-        aria-label={`${label}: ${count} leads`}
-        className="mt-1 h-2 w-full overflow-hidden rounded-full bg-slate-800"
-      >
-        <div
-          className={`h-full rounded-full transition-all duration-500 ${colorClass}`}
-          style={{ width: `${widthPct}%` }}
-        />
-      </div>
-    </li>
   );
 }
 
@@ -204,11 +178,11 @@ export default function BusinessMetricsPanel() {
 
   const funnelMax = Math.max(metrics?.pipeline.totalLeads ?? 0, 1);
   const funnelStages = metrics
-    ? [
-        { label: "Leads totais", count: metrics.pipeline.totalLeads },
-        { label: "Ganhos (clientes)", count: metrics.pipeline.wonLeads },
-        { label: "Perdidos", count: metrics.pipeline.lostLeads },
-      ]
+    ? metrics.pipeline.stages.map((stage) => ({
+        ...FUNNEL_STAGES[stage.status],
+        status: stage.status,
+        count: stage.count,
+      }))
     : [];
   const maxChannelCost = metrics
     ? Math.max(...metrics.cac.byChannel.map((c) => c.costBRL), 1)
@@ -290,14 +264,19 @@ export default function BusinessMetricsPanel() {
             />
           </div>
 
-          {/* Funil de conversão — visual e acessível em qualquer largura */}
+          {/* Distribuição do pipeline por etapa atual; a base não registra histórico de transições. */}
           <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <p className="text-xs uppercase tracking-wider text-slate-500">
-                Funil de conversão ({metrics.cac.windowDays} dias)
-              </p>
+              <div>
+                <p className="text-xs uppercase tracking-wider text-slate-400">
+                  Funil de clientes
+                </p>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Leads captados nos últimos {metrics.cac.windowDays} dias • etapa atual
+                </p>
+              </div>
               <p className="text-sm font-semibold text-slate-200">
-                Conversão:{" "}
+                Conversão final:{" "}
                 <span className="text-emerald-300">{pct(metrics.pipeline.conversionRatePct)}</span>
               </p>
             </div>
@@ -308,15 +287,42 @@ export default function BusinessMetricsPanel() {
               </span>
               <span className={healthLabel.cls}>{healthLabel.text}</span>
             </div>
-            <ul className="mt-3 space-y-3">
-              {funnelStages.map((stage, i) => (
-                <FunnelBar
-                  key={stage.label}
-                  label={stage.label}
-                  count={stage.count}
-                  max={funnelMax}
-                  colorClass={CHANNEL_BAR_COLORS[i % CHANNEL_BAR_COLORS.length]}
-                />
+            <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {funnelStages.map((stage) => (
+                <li
+                  key={stage.status}
+                  className="rounded-lg border border-slate-800 bg-slate-900/70 p-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-2 text-xs text-slate-300">
+                      <span className={`h-2 w-2 shrink-0 rounded-full ${stage.color}`} />
+                      {stage.label}
+                    </span>
+                    <span className="font-mono text-sm font-semibold text-slate-100">
+                      {stage.count}
+                    </span>
+                  </div>
+                  <div
+                    role="meter"
+                    aria-valuemin={0}
+                    aria-valuemax={funnelMax}
+                    aria-valuenow={stage.count}
+                    aria-label={`${stage.label}: ${stage.count} de ${metrics.pipeline.totalLeads} leads`}
+                    className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-800"
+                  >
+                    <div
+                      className={`h-full rounded-full transition-[width] duration-500 ${stage.color}`}
+                      style={{
+                        width: `${Math.min(100, (stage.count / funnelMax) * 100)}%`,
+                      }}
+                    />
+                  </div>
+                  <p className="mt-1 text-right text-[11px] text-slate-500">
+                    {metrics.pipeline.totalLeads > 0
+                      ? `${((stage.count / metrics.pipeline.totalLeads) * 100).toFixed(1)}%`
+                      : "0%"}
+                  </p>
+                </li>
               ))}
             </ul>
           </div>
